@@ -27,7 +27,7 @@
    npx supabase login
    npx supabase link --project-ref <프로젝트 ref>
    npx supabase db push            # 스키마
-   npx supabase db query -f supabase/seed.sql --linked   # 또는 SQL Editor에 seed.sql 붙여넣기
+   # 초기 데이터: Supabase 대시보드 SQL Editor에 supabase/seed.sql 내용을 붙여넣고 실행
    npx supabase secrets set ANTHROPIC_API_KEY=<Claude API 키>
    npx supabase functions deploy generate-persona
    npx supabase functions deploy chat
