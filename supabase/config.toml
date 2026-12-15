@@ -1,0 +1,10 @@
+project_id = "ai-persona-app"
+
+[auth]
+enable_anonymous_sign_ins = true
+
+[functions.generate-persona]
+verify_jwt = true
+
+[functions.chat]
+verify_jwt = true
