@@ -3,13 +3,16 @@ import {
   activeTemplate, anthropic, corsHeaders, effortOf, FALLBACK_BETA, getContext, json, loadSettings, textOf,
 } from "../_shared/common.ts";
 import { computeScores, describeScores, fillTemplate, type Answer } from "../_shared/scoring.ts";
+import { computeVoiceStats, describeVoiceStats } from "../_shared/voice-stats.ts";
 
 type VoiceInput = { scenario_id: number; content: string };
 
 const CARD_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["name", "tagline", "summary", "strengths", "cautions", "in_relationships", "under_stress", "voice"],
+  required: [
+    "name", "tagline", "summary", "strengths", "cautions", "in_relationships", "under_stress", "voice_insight", "voice",
+  ],
   properties: {
     name: { type: "string" },
     tagline: { type: "string" },
@@ -18,6 +21,16 @@ const CARD_SCHEMA = {
     cautions: { type: "array", items: { type: "string" } },
     in_relationships: { type: "string" },
     under_stress: { type: "string" },
+    voice_insight: {
+      type: "object",
+      additionalProperties: false,
+      required: ["summary", "contrasts", "why"],
+      properties: {
+        summary: { type: "string" },
+        contrasts: { type: "array", items: { type: "string" } },
+        why: { type: "string" },
+      },
+    },
     voice: {
       type: "object",
       additionalProperties: false,
@@ -37,6 +50,7 @@ const CARD_SCHEMA = {
 type Card = {
   name: string; tagline: string; summary: string; strengths: string[]; cautions: string[];
   in_relationships: string; under_stress: string;
+  voice_insight: { summary: string; contrasts: string[]; why: string };
   voice: {
     speech_level: "banmal" | "jondaetmal"; sentence_length: "short" | "medium" | "long";
     emoji: "none" | "some" | "lots"; endings: string[]; fillers: string[]; catchphrases: string[];
@@ -54,12 +68,20 @@ Deno.serve(async (req) => {
   if (!ctx) return json({ error: "unauthorized" }, 401);
   const { userId, db } = ctx;
 
-  const body = await req.json() as { nickname?: string; answers?: Answer[]; voice?: VoiceInput[] };
+  const body = await req.json() as {
+    nickname?: string; answers?: Answer[]; voice?: VoiceInput[]; imported?: string[]; import_source?: string;
+  };
   const nickname = (body.nickname ?? "").trim().slice(0, 20) || "나";
   const answers = Array.isArray(body.answers) ? body.answers : [];
   const voice = (Array.isArray(body.voice) ? body.voice : [])
     .filter((v) => typeof v.content === "string" && v.content.trim())
     .map((v) => ({ scenario_id: v.scenario_id, content: v.content.trim().slice(0, 500) }));
+  // 내 글 가져오기: 앱에서 본인 메시지만 골라 개인정보를 지운 뒤 보낸다
+  const imported = (Array.isArray(body.imported) ? body.imported : [])
+    .filter((t): t is string => typeof t === "string" && t.trim().length > 0)
+    .map((t) => t.trim().slice(0, 500))
+    .slice(-300);
+  const importSource = body.import_source === "kakao" ? "카톡 대화" : "직접 쓴 글";
 
   try {
     const settings = await loadSettings(db);
@@ -83,12 +105,24 @@ Deno.serve(async (req) => {
       })
       .filter((s): s is { context: string; content: string } => s !== null);
 
+    const missionStats = computeVoiceStats(samples.map((s) => s.content));
+    const importStats = computeVoiceStats(imported);
+    const promptExamples = Number(settings.import_prompt_examples ?? 40);
+    // 최근 것만 쏠리지 않게 고르게 뽑는다
+    const step = Math.max(1, Math.floor(imported.length / promptExamples));
+    const importExamples = imported.filter((_, i) => i % step === 0).slice(-promptExamples);
+
     const cardTpl = await activeTemplate(db, "persona_card");
     const prompt = fillTemplate(cardTpl.content, {
       nickname,
       scores: describeScores(indicators, result.scores, balanced),
       preferences: Object.entries(result.preferences).map(([k, v]) => `- ${k}: ${LABELS[v] ?? v}`).join("\n") || "(없음)",
       samples: samples.map((s) => `- ${s.context}\n  → 사용자 답장: "${s.content}"`).join("\n") || "(없음)",
+      voice_stats: [
+        describeVoiceStats("상황 미션 답장 (모든 사용자 공통 기준)", missionStats),
+        describeVoiceStats(`실제 글 (${importSource})`, importStats),
+      ].join("\n\n"),
+      imported: importExamples.map((t) => `- ${t.replace(/\n/g, " / ")}`).join("\n") || "(없음)",
     });
 
     const response = await anthropic.beta.messages.create({
@@ -137,8 +171,9 @@ Deno.serve(async (req) => {
         preferences: result.preferences,
         reliability: result.reliability,
         card: { name: card.name, tagline: card.tagline, summary: card.summary, strengths: card.strengths,
-          cautions: card.cautions, in_relationships: card.in_relationships, under_stress: card.under_stress },
-        voice: card.voice,
+          cautions: card.cautions, in_relationships: card.in_relationships, under_stress: card.under_stress,
+          voice_insight: card.voice_insight },
+        voice: { ...card.voice, stats: { mission: missionStats, imported: importStats } },
         system_prompt: systemPrompt,
         card_prompt_version: cardTpl.version,
         chat_prompt_version: chatTpl.version,
@@ -148,11 +183,13 @@ Deno.serve(async (req) => {
     if (insertError) throw insertError;
 
     await db.from("test_responses").insert({ user_id: userId, persona_id: persona.id, answers });
-    if (samples.length) {
-      await db.from("voice_samples").insert(
-        samples.map((s) => ({ user_id: userId, persona_id: persona.id, source: "scenario", ...s })),
-      );
-    }
+    const voiceRows = [
+      ...samples.map((s) => ({ user_id: userId, persona_id: persona.id, source: "scenario", ...s })),
+      ...imported.map((content) => ({
+        user_id: userId, persona_id: persona.id, source: "import", context: importSource, content,
+      })),
+    ];
+    if (voiceRows.length) await db.from("voice_samples").insert(voiceRows);
 
     return json({ persona });
   } catch (e) {

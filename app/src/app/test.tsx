@@ -15,7 +15,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/button';
 import { ThemedText } from '@/components/themed-text';
 import { useTheme } from '@/hooks/use-theme';
+import * as DocumentPicker from 'expo-document-picker';
+
 import { fetchTest, generatePersona } from '@/lib/api';
+import { ownMessages, parseImport, type ParsedChat } from '@/lib/import-text';
 import type { Answer, Question, Scenario } from '@/lib/types';
 
 const LIKERT = [
@@ -28,7 +31,7 @@ const LIKERT = [
 
 const CHEERS: Record<number, string> = { 10: '벌써 1/3 왔어요!', 20: '절반 넘었어요. 거의 다 왔어요!' };
 
-type Phase = 'loading' | 'nickname' | 'questions' | 'voice' | 'generating' | 'error';
+type Phase = 'loading' | 'nickname' | 'questions' | 'voice' | 'import' | 'generating' | 'error';
 
 export default function TestScreen() {
   const theme = useTheme();
@@ -41,13 +44,18 @@ export default function TestScreen() {
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [voiceIndex, setVoiceIndex] = useState(0);
   const [voice, setVoice] = useState<Record<number, string>>({});
+  const [consentText, setConsentText] = useState('');
+  const [importText, setImportText] = useState('');
+  const [parsed, setParsed] = useState<ParsedChat | null>(null);
+  const [speaker, setSpeaker] = useState<string | null>(null);
   const shownAt = useRef(Date.now());
 
   useEffect(() => {
     fetchTest()
-      .then(({ questions, scenarios }) => {
+      .then(({ questions, scenarios, consentText }) => {
         setQuestions(questions);
         setScenarios(scenarios);
+        setConsentText(consentText);
         setPhase('nickname');
       })
       .catch(() => {
@@ -66,21 +74,41 @@ export default function TestScreen() {
     setAnswers(next);
     if (index + 1 < questions.length) setIndex(index + 1);
     else if (scenarios.length) setPhase('voice');
-    else submit(next, voice);
+    else setPhase('import');
   }
 
   function nextVoice() {
     if (voiceIndex + 1 < scenarios.length) setVoiceIndex(voiceIndex + 1);
-    else submit(answers, voice);
+    else setPhase('import');
   }
 
-  async function submit(finalAnswers: Answer[], finalVoice: Record<number, string>) {
+  function loadText(text: string) {
+    setImportText(text);
+    const p = text.trim() ? parseImport(text) : null;
+    setParsed(p);
+    // 카톡이면 본인 이름을 골라야 하고, 일반 글이면 전부 내 글
+    setSpeaker(p && p.kind === 'plain' ? '나' : null);
+  }
+
+  async function pickFile() {
+    const result = await DocumentPicker.getDocumentAsync({ type: ['text/plain', 'text/*'], copyToCacheDirectory: true });
+    if (result.canceled || !result.assets?.length) return;
+    const asset = result.assets[0];
+    const text = asset.file ? await asset.file.text() : await (await fetch(asset.uri)).text();
+    loadText(text);
+  }
+
+  const importedMessages = parsed && speaker ? ownMessages(parsed, speaker) : [];
+
+  async function submit(finalAnswers: Answer[], finalVoice: Record<number, string>, imported: string[] = []) {
     setPhase('generating');
     try {
       await generatePersona({
         nickname,
         answers: finalAnswers,
         voice: Object.entries(finalVoice).map(([id, content]) => ({ scenario_id: Number(id), content })),
+        imported,
+        import_source: parsed?.kind ?? 'plain',
       });
       router.replace('/result');
     } catch (e) {
@@ -111,7 +139,9 @@ export default function TestScreen() {
         <ThemedText style={{ textAlign: 'center' }}>{error}</ThemedText>
         <Button
           title="다시 시도"
-          onPress={() => (answers.length >= questions.length && questions.length ? submit(answers, voice) : router.back())}
+          onPress={() =>
+            answers.length >= questions.length && questions.length ? submit(answers, voice, importedMessages) : router.back()
+          }
           style={{ marginTop: 20, alignSelf: 'stretch' }}
         />
       </View>
@@ -180,6 +210,64 @@ export default function TestScreen() {
     );
   }
 
+  if (phase === 'import') {
+    return (
+      <KeyboardAvoidingView style={[styles.flex, bg]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          <ThemedText type="small" themeColor="textSecondary">
+            마지막 단계 (선택)
+          </ThemedText>
+          <ThemedText style={styles.question}>내 글 가져오기</ThemedText>
+          <ThemedText themeColor="textSecondary" style={{ marginTop: 8 }}>
+            평소 쓴 카톡이나 SNS 글이 있으면 실제 말투를 분석해서 심리검사 결과와 비교해 드려요. 많을수록 더 닮아져요.
+          </ThemedText>
+          <View style={[styles.consent, { backgroundColor: theme.backgroundElement }]}>
+            <ThemedText type="small">{consentText}</ThemedText>
+          </View>
+          <ThemedText type="small" themeColor="textSecondary">
+            카톡: 대화방 메뉴 → 설정 → 대화 내용 내보내기 → 텍스트만 보내기 → 파일로 저장
+          </ThemedText>
+          <Button title="카톡 대화 파일 선택" variant="secondary" onPress={pickFile} style={{ marginTop: 12 }} />
+          <TextInput
+            value={importText.length > 3000 ? importText.slice(0, 3000) + '\n…' : importText}
+            onChangeText={loadText}
+            editable={importText.length <= 3000}
+            placeholder="또는 SNS 글이나 대화를 여기에 붙여넣기"
+            placeholderTextColor={theme.textSecondary}
+            multiline
+            style={[styles.input, styles.multiline, { color: theme.text, borderColor: theme.border }]}
+          />
+          {parsed?.kind === 'kakao' && (
+            <View style={{ gap: 8 }}>
+              <ThemedText style={{ fontWeight: '700' }}>이 대화에서 나는 누구인가요?</ThemedText>
+              {parsed.speakers.slice(0, 8).map((sp) => (
+                <Choice
+                  key={sp.name}
+                  label={`${sp.name} (${sp.count}개)${speaker === sp.name ? '  ✓' : ''}`}
+                  onPress={() => setSpeaker(sp.name)}
+                />
+              ))}
+            </View>
+          )}
+          {importedMessages.length > 0 && (
+            <ThemedText style={{ color: theme.accent, marginTop: 12, fontWeight: '700' }}>
+              내 문장 {importedMessages.length}개를 분석에 사용해요
+            </ThemedText>
+          )}
+        </ScrollView>
+        <SafeAreaView edges={['bottom']} style={[styles.footer, { flexDirection: 'row', gap: 10 }]}>
+          <Button title="건너뛰기" variant="secondary" onPress={() => submit(answers, voice)} style={{ flex: 1 }} />
+          <Button
+            title="동의하고 분석"
+            disabled={importedMessages.length === 0}
+            onPress={() => submit(answers, voice, importedMessages)}
+            style={{ flex: 2 }}
+          />
+        </SafeAreaView>
+      </KeyboardAvoidingView>
+    );
+  }
+
   const q = questions[index];
   const cheer = CHEERS[index];
   return (
@@ -243,6 +331,7 @@ const styles = StyleSheet.create({
   input: { borderWidth: 1, borderRadius: 12, padding: 14, fontSize: 16, marginVertical: 16 },
   multiline: { minHeight: 100, textAlignVertical: 'top' },
   bubble: { alignSelf: 'flex-start', padding: 14, borderRadius: 16, borderTopLeftRadius: 4, marginTop: 8, maxWidth: '85%' },
+  consent: { padding: 14, borderRadius: 12, marginVertical: 16 },
   choice: { borderWidth: 1.5, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 18 },
   track: { height: 6, borderRadius: 3, marginTop: 6, overflow: 'hidden' },
   fill: { height: 6, borderRadius: 3 },

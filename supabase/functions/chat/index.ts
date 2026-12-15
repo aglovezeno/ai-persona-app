@@ -61,17 +61,23 @@ Deno.serve(async (req) => {
 
     const historyLimit = Number(settings.chat_history_limit ?? 20);
     const exampleLimit = Number(settings.voice_example_limit ?? 12);
-    const [{ data: history }, { data: samples }] = await Promise.all([
+    const recent = (source: string, limit: number) =>
+      db.from("voice_samples").select("context, content, source").eq("user_id", userId).eq("source", source)
+        .order("created_at", { ascending: false }).limit(limit);
+    // 교정 > 상황 미션 > 실제 글 순으로 채운다 (교정이 가장 정확한 신호)
+    const [{ data: history }, { data: corrections }, { data: scenario }, { data: imports }] = await Promise.all([
       db.from("chat_messages").select("role, content").eq("persona_id", persona.id)
         .order("id", { ascending: false }).limit(historyLimit),
-      db.from("voice_samples").select("context, content, source").eq("user_id", userId)
-        .order("created_at", { ascending: false }).limit(exampleLimit),
+      recent("correction", exampleLimit),
+      recent("scenario", exampleLimit),
+      recent("import", exampleLimit),
     ]);
-
-    // 교정 문장을 앞에 두어 더 강하게 반영
-    const ordered = [...(samples ?? [])].sort((a, b) =>
-      (a.source === "correction" ? 0 : 1) - (b.source === "correction" ? 0 : 1)
-    );
+    const ordered = [
+      ...(corrections ?? []).slice(0, Math.ceil(exampleLimit / 2)),
+      ...(scenario ?? []).slice(0, Math.ceil(exampleLimit / 3)),
+      // 매 턴 같은 예시를 써야 프롬프트 캐시가 유지된다
+      ...(imports ?? []),
+    ].slice(0, exampleLimit);
     const examples = ordered.length
       ? "\n\n[실제 말투 예시: 사용자가 직접 쓴 문장]\n" +
         ordered.map((s) => `- 상황/상대: ${s.context}\n  사용자: ${s.content}`).join("\n")

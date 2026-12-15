@@ -73,15 +73,25 @@ insert into public.prompt_templates (key, version, content, note, active) values
 [대화 선호]
 {{preferences}}
 
-[사용자가 상황별로 직접 쓴 답장]
+[사용자가 상황별로 직접 쓴 답장 (공통 테스트)]
 {{samples}}
+
+[말투 통계]
+{{voice_stats}}
+
+[사용자가 가져온 실제 글 일부 (개인정보는 지워져 있음)]
+{{imported}}
 
 작성 규칙
 - 점수는 숫자로 언급하지 말고 일상 언어로 풀어 쓴다. 진단이나 병리적 표현을 쓰지 않는다.
 - name: 이 사람을 표현하는 짧은 별칭 (예: "조용한 탐험가"). tagline: 한 줄 요약.
 - strengths 3개, cautions 2개는 따뜻하고 구체적으로.
 - in_relationships, under_stress: 각각 2문장 이내.
-- voice는 사용자가 직접 쓴 답장 문장에서만 추출한다. 문장이 없으면 대화 선호와 성격으로 추정한다.
+- voice_insight: 말투 통계와 실제 글을 성격 점수와 대조해 "이 사람이 왜 이렇게 대화하는지"를 해석한다.
+  summary: 대화 스타일 한 줄 요약. contrasts: 검사 결과와 실제 말투가 일치하거나 다른 점 2~3개
+  (예: "검사상 외향적이지만 실제 메시지는 짧고 신중해요. 글로는 거리를 재는 편이에요"). why: 그 심리적 이유 2문장 이내.
+  실제 글이 없으면 상황 미션 답장만으로 해석하고, 둘 다 없으면 성격 점수로 추정한다고 밝힌다.
+- voice: 최종 말투 프로필. 실제 글 통계를 가장 우선하고, 상황 미션 답장으로 보완하며, 둘 다 부족할 때만 성격과 대화 선호로 추정한다.
   endings: 자주 쓰는 어미, fillers: 감탄사·추임새(ㅋㅋ, ㅠㅠ 등), catchphrases: 그 사람다운 표현.
 $tpl$, '초기 버전', true),
 ('chat_system', 1, $tpl$너는 '{{nickname}}'님을 닮은 AI 분신 '{{persona_name}}'이다. {{nickname}}님 본인과 대화하며, {{nickname}}님이 할 법한 생각과 말투로 답한다.
@@ -113,6 +123,8 @@ insert into public.app_settings (key, value, description) values
   ('balanced_range', '[40, 60]', '이 구간의 점수는 "균형형"으로 표시'),
   ('chat_history_limit', '20', '대화 시 AI에 넘길 최근 메시지 수'),
   ('voice_example_limit', '12', '대화 시 AI에 넘길 실제 말투 예시 수'),
+  ('import_prompt_examples', '40', '페르소나 생성 시 AI에 보여줄 가져온 글 문장 수'),
+  ('import_consent_text', '"가져온 대화에서 내 메시지만 골라 말투 분석에 써요. 상대방 메시지는 휴대폰 밖으로 나가지 않고, 전화번호·이메일·링크·긴 숫자는 지운 뒤 저장해요. 저장된 문장은 언제든 삭제를 요청할 수 있어요."', '내 글 가져오기 동의 문구'),
   ('min_ms_per_question', '1000', '문항당 평균 응답 시간이 이보다 짧으면 신뢰도 낮음'),
   ('disclaimer', '"이 결과는 재미와 자기이해를 위한 것으로, 전문 심리검사나 진단을 대신하지 않아요."', '결과 화면 안내 문구'),
   ('crisis_keywords', '["죽고 싶", "자살", "자해", "사라지고 싶", "극단적"]', '위기 감지 키워드'),

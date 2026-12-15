@@ -36,7 +36,7 @@ export default function Home() {
         </ThemedText>
         <ThemedText style={styles.title}>나를 닮은{'\n'}AI 만들기</ThemedText>
         <ThemedText themeColor="textSecondary" style={styles.lead}>
-          5분 질문과 몇 개의 답장으로 내 성격과 말투를 닮은 AI 분신을 만들어요. 심리학 이론을 바탕으로 해요.
+          심리검사와 내가 실제로 쓴 글로 내 성격과 말투를 닮은 AI 분신을 만들어요. 심리학 이론을 바탕으로 해요.
         </ThemedText>
 
         {loading ? (
@@ -66,8 +66,9 @@ export default function Home() {
           <View style={{ marginTop: 32, gap: 12 }}>
             {error && <ThemedText themeColor="textSecondary">{error}</ThemedText>}
             <Step n={1} text="성격 질문 28개 + 대화 취향 2개 (약 4분)" />
-            <Step n={2} text="상황별 답장 쓰기 (말투 학습, 약 2분)" />
-            <Step n={3} text="나를 닮은 AI와 대화하기" />
+            <Step n={2} text="상황별 답장 쓰기 (말투 테스트, 약 2분)" />
+            <Step n={3} text="내 카톡·SNS 글 가져오기 (선택, 실제 말투 분석)" />
+            <Step n={4} text="나를 닮은 AI와 대화하기" />
             <Button title="시작하기" onPress={() => router.push('/test')} style={{ marginTop: 16 }} />
           </View>
         )}

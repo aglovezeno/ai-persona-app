@@ -6,7 +6,7 @@ type Template = { id: number; key: string; version: number; content: string; not
 const KEYS = {
   persona_card: {
     title: '페르소나 카드 생성',
-    help: '검사 결과로 이름, 요약, 강점, 말투 프로필을 만드는 지시문. 쓸 수 있는 자리표시자: {{nickname}} {{scores}} {{preferences}} {{samples}}',
+    help: '검사 결과로 이름, 요약, 강점, 말투 프로필을 만드는 지시문. 쓸 수 있는 자리표시자: {{nickname}} {{scores}} {{preferences}} {{samples}} {{voice_stats}} {{imported}}',
   },
   chat_system: {
     title: '대화 AI 성격 지시문',

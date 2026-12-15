@@ -15,13 +15,18 @@ async function invoke<T>(name: string, body: Record<string, unknown>): Promise<T
 
 export async function fetchTest() {
   await ensureSession();
-  const [q, s] = await Promise.all([
+  const [q, s, c] = await Promise.all([
     supabase.from('questions').select('id, kind, text, options').eq('active', true).order('sort'),
     supabase.from('scenarios').select('id, situation, message').eq('active', true).order('sort'),
+    supabase.from('app_settings').select('value').eq('key', 'import_consent_text').maybeSingle(),
   ]);
   if (q.error) throw q.error;
   if (s.error) throw s.error;
-  return { questions: q.data as Question[], scenarios: s.data as Scenario[] };
+  return {
+    questions: q.data as Question[],
+    scenarios: s.data as Scenario[],
+    consentText: (c.data?.value as string) ?? '',
+  };
 }
 
 export async function fetchCurrentPersona(): Promise<Persona | null> {
@@ -55,6 +60,8 @@ export function generatePersona(input: {
   nickname: string;
   answers: Answer[];
   voice: { scenario_id: number; content: string }[];
+  imported: string[];
+  import_source: 'kakao' | 'plain';
 }) {
   return invoke<{ persona: Persona }>('generate-persona', input);
 }

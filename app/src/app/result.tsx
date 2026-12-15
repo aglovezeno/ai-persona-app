@@ -62,6 +62,17 @@ export default function Result() {
           ))}
         </Section>
 
+        {card.voice_insight && (
+          <Section title="말투 분석">
+            <ThemedText style={{ fontWeight: '700' }}>{card.voice_insight.summary}</ThemedText>
+            <VoiceChips persona={persona} />
+            {card.voice_insight.contrasts.map((c) => (
+              <Bullet key={c} text={c} />
+            ))}
+            <ThemedText themeColor="textSecondary">{card.voice_insight.why}</ThemedText>
+          </Section>
+        )}
+
         <Section title="이런 점이 빛나요">
           {card.strengths.map((s) => (
             <Bullet key={s} text={s} />
@@ -98,6 +109,37 @@ function Section({ title, children }: { title: string; children: React.ReactNode
     <View style={{ marginTop: 28, gap: 8 }}>
       <ThemedText style={{ fontSize: 18, fontWeight: '800' }}>{title}</ThemedText>
       {children}
+    </View>
+  );
+}
+
+function VoiceChips({ persona }: { persona: Persona }) {
+  const theme = useTheme();
+  const stats = persona.voice.stats;
+  // 실제 글이 있으면 그 통계, 없으면 상황 미션 통계
+  const s = stats && stats.imported.count > 0 ? stats.imported : stats?.mission;
+  if (!s || s.count === 0) return null;
+  const chips = [
+    `평균 ${s.avg_length}자`,
+    `ㅋㅋ ${s.laugh_rate}%`,
+    `ㅠㅠ ${s.cry_rate}%`,
+    `이모지 ${s.emoji_rate}%`,
+    `질문 ${s.question_rate}%`,
+    s.jondaetmal_ratio >= 50 ? '주로 존댓말' : '주로 반말',
+    ...s.top_endings.slice(0, 3),
+  ];
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 4 }}>
+      {chips.map((c) => (
+        <View key={c} style={{ backgroundColor: theme.accentSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}>
+          <ThemedText type="small" style={{ color: theme.accent }}>
+            {c}
+          </ThemedText>
+        </View>
+      ))}
+      <ThemedText type="small" themeColor="textSecondary" style={{ width: '100%' }}>
+        {stats && stats.imported.count > 0 ? `실제 글 ${s.count}문장 기준` : `미션 답장 ${s.count}문장 기준`}
+      </ThemedText>
     </View>
   );
 }

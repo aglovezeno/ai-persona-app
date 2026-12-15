@@ -1,0 +1,14 @@
+import assert from "node:assert";
+import { computeVoiceStats, describeVoiceStats } from "./voice-stats.ts";
+const s = computeVoiceStats(["오 뭐해??", "ㅋㅋㅋ 그거 완전 웃기거든", "나도 가고싶다ㅠㅠ", "내일 봐요!", "그거 웃기거든 ㅋㅋ", "🙂 좋아"]);
+assert.equal(s.count, 6);
+assert.equal(s.laugh_rate, 33);
+assert.equal(s.cry_rate, 17);
+assert.equal(s.emoji_rate, 17);
+assert.equal(s.question_rate, 17);
+assert.equal(s.jondaetmal_ratio, 17);
+assert.deepEqual(s.top_endings, ["~거든"]);
+assert.ok(s.top_words.includes("웃기거든"));
+assert.match(describeVoiceStats("테스트", s), /평균 \d+자/);
+assert.equal(computeVoiceStats([]).count, 0);
+console.log("voice stats tests passed");

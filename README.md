@@ -15,9 +15,11 @@
 ## 사용자 흐름
 
 1. 닉네임 → 성격 문항 28개 + 대화 취향 2개 (5단계 탭)
-2. 말투 학습: 상황 7개에 평소처럼 답장 쓰기 (건너뛰기 가능)
-3. 결과: 페르소나 이름, 한 줄 요약, 성향 바, 강점·주의점, 관계·스트레스 속의 나
-4. 대화: 나를 닮은 AI와 채팅. 답이 나답지 않으면 길게 눌러 "나라면 이렇게 말해"로 고치면 다음 대화부터 반영
+2. 말투 테스트: 상황 7개에 평소처럼 답장 쓰기 (모든 사용자 공통 기준점, 건너뛰기 가능)
+3. 내 글 가져오기 (선택): 카톡 내보내기 파일 또는 SNS 글 붙여넣기. **휴대폰 안에서** 파싱해 본인 메시지만 고르고, 전화번호·이메일·링크·긴 숫자를 지운 뒤 서버로 보낸다. 상대방 메시지는 전송하지 않는다.
+4. 분석: 미션 답장과 실제 글의 말투 통계(길이, ㅋㅋ·ㅠㅠ·이모지, 질문, 존댓말 비율, 어미, 단어)를 성격 점수와 대조해 "왜 이렇게 대화하는지" 해석하고, 실제 글 통계를 우선으로 최종 말투 프로필을 만든다.
+5. 결과: 페르소나 이름, 한 줄 요약, 성향 바, 말투 분석, 강점·주의점, 관계·스트레스 속의 나
+6. 대화: 나를 닮은 AI와 채팅. 답이 나답지 않으면 길게 눌러 "나라면 이렇게 말해"로 고치면 다음 대화부터 반영
 
 ## 처음 설정하기
 
@@ -68,7 +70,9 @@ insert into public.admins (user_id) select id from auth.users where email = '관
 ## 테스트
 
 ```bash
-node --experimental-strip-types supabase/functions/_shared/scoring.test.mts   # 점수 계산
+node --experimental-strip-types supabase/functions/_shared/scoring.test.mts      # 점수 계산
+node --experimental-strip-types supabase/functions/_shared/voice-stats.test.mts  # 말투 통계
+node --experimental-strip-types app/tests/import-text.test.mts                   # 카톡 파싱·개인정보 마스킹
 cd app && npx tsc --noEmit
 cd admin && npm run build
 ```
